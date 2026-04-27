@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Physics Lab: Meter Bridge</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+    
+    <!-- ES Module Shims for Three.js -->
+    <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.7);
+            --primary: #38bdf8;
+            --text: #f8fafc;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg);
+            font-family: 'Inter', sans-serif;
+            color: var(--text);
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .glass-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            pointer-events: auto;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            display: flex;
+            flex-direction: column;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+
+        .panel-left { width: 340px; gap: 20px; }
+        .panel-right { width: 340px; gap: 20px; }
+
+        h1 { margin: 0; font-size: 1.3rem; font-weight: 600; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; }
+        h2 { margin: 0; font-size: 1rem; font-weight: 400; color: #94a3b8; }
+        h3 { margin: 0 0 15px 0; font-size: 1.1rem; color: var(--primary); border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; text-align: center; }
+
+        .step-container { display: flex; flex-direction: column; gap: 8px; }
+        .step {
+            padding: 12px 16px;
+            border-left: 3px solid #475569;
+            background: rgba(0,0,0,0.2);
+            border-radius: 0 8px 8px 0;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+        }
+        .step.active {
+            border-left-color: var(--primary);
+            color: var(--text);
+            background: rgba(56, 189, 248, 0.15);
+            box-shadow: inset 20px 0 20px -20px var(--primary);
+        }
+        .step.completed {
+            border-left-color: var(--success);
+            color: var(--success);
+        }
+
+        .control-group { display: flex; flex-direction: column; gap: 8px; }
+        label { font-size: 0.85rem; color: #cbd5e1; display: flex; justify-content: space-between; }
+        
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #475569;
+            border-radius: 3px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+        }
+
+        button {
+            background: var(--primary);
+            color: #0f172a;
+            border: none;
+            padding: 14px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        button:hover:not(:disabled) {
+            background: #7dd3fc;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(56, 189, 248, 0.4);
+        }
+        button:disabled {
+            background: #334155;
+            color: #64748b;
+            cursor: not-allowed;
+        }
+
+        .reading-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.95rem;
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .reading-val { 
+            font-family: 'Orbitron', sans-serif; 
+            color: var(--primary); 
+            font-size: 1.1rem;
+            font-weight: 700;
+        }
+
+        .galva-container {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(0,0,0,0.2);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .galva-scale {
+            width: 220px;
+            height: 110px;
+            position: relative;
+            overflow: hidden;
+            border-radius: 110px 110px 0 0;
+            border: 2px solid rgba(255,255,255,0.2);
+            border-bottom: none;
+            background: radial-gradient(circle at bottom, rgba(255,255,255,0.1) 0%, rgba(0,0,0,0.5) 100%);
+            transition: all 0.3s;
+        }
+        .galva-scale.balanced {
+            border-color: var(--success);
+            box-shadow: 0 -10px 30px rgba(16, 185, 129, 0.2);
+            background: radial-gradient(circle at bottom, rgba(16, 185, 129, 0.15) 0%, rgba(0,0,0,0.5) 100%);
+        }
+        .galva-ticks {
+            position: absolute;
+            bottom: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 2px; height: 15px;
+            background: rgba(255,255,255,0.5);
+        }
+        .galva-zero {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1rem;
+            font-weight: bold;
+            color: #fff;
+        }
+        .galva-needle {
+            position: absolute;
+            bottom: -5px;
+            left: 50%;
+            width: 4px;
+            height: 105px;
+            background: var(--danger);
+            border-radius: 2px;
+            transform-origin: bottom center;
+            transform: translateX(-50%) rotate(0deg);
+            box-shadow: 0 0 5px rgba(239, 68, 68, 0.5);
+            /* Transition handled by JS spring physics */
+        }
+        .galva-pin {
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #cbd5e1;
+            transform: translateX(-50%);
+            border: 4px solid #334155;
+        }
+
+        #result-box {
+            display: none;
+            margin-top: 10px;
+            padding: 20px;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--success);
+            border-radius: 12px;
+            text-align: center;
+            animation: fadeIn 0.5s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        #toast {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: var(--success);
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: auto;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            z-index: 100;
+        }
+        #toast.show { transform: translateX(-50%) translateY(0); }
+        #toast.error { background: var(--danger); }
+
+        .loader-overlay {
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: var(--primary);
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            transition: opacity 0.8s ease;
+        }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 4px solid rgba(56, 189, 248, 0.2);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Crosshair for interaction */
+        .cursor-drag { cursor: grab !important; }
+        .cursor-dragging { cursor: grabbing !important; }
+
+        @media (max-width: 800px) {
+            #ui-layer {
+                flex-direction: column;
+                justify-content: space-between;
+            }
+            .panel-left, .panel-right {
+                width: 100%;
+                margin-bottom: 10px;
+            }
+            .panel-left { order: 2; }
+            .panel-right { order: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="loader-overlay" id="loader">
+        <div class="spinner"></div>
+        <div>Initializing Lab...</div>
+    </div>
+
+    <div id="toast"></div>
+
+    <div id="ui-layer">
+        <!-- Left Panel: Controls & Steps -->
+        <div class="glass-panel panel-left">
+            <div>
+                <h1>VIRTUAL PHYSICS LAB</h1>
+                <h2>Meter Bridge Experiment</h2>
+            </div>
+            
+            <div class="step-container" style="margin-top: 10px;">
+                <div class="step active" id="step-1">1. Close the circuit key</div>
+                <div class="step" id="step-2">2. Set Known Resistance (R)</div>
+                <div class="step" id="step-3">3. Move jockey to find null point</div>
+                <div class="step" id="step-4">4. Calculate Unknown Resistance (X)</div>
+            </div>
+
+            <div class="control-group" style="margin-top: 20px;">
+                <button id="btn-key" onclick="toggleKey()">Close Circuit Key</button>
+            </div>
+
+            <div class="control-group" style="margin-top: 15px;">
+                <label>
+                    <span>Known Resistance (R)</span>
+                    <span id="r-display-label" style="color: var(--primary); font-family: 'Orbitron', sans-serif;">10 Ω</span>
+                </label>
+                <input type="range" id="slider-r" min="1" max="50" value="10" step="1" oninput="updateR(this.value)">
+                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #64748b; margin-top: -4px;">
+                    <span>1 Ω</span><span>50 Ω</span>
+                </div>
+            </div>
+            
+            <button id="btn-calculate" onclick="calculateResult()" disabled style="margin-top: auto; background: var(--success); color: white;">Calculate Final Result</button>
+        </div>
+
+        <!-- Right Panel: Readings & Galvanometer -->
+        <div class="glass-panel panel-right">
+            <h3>Real-time Observations</h3>
+            
+            <div class="reading-row">
+                <span>Known Resistance (R)</span>
+                <span class="reading-val" id="read-r">10.0 Ω</span>
+            </div>
+            <div class="reading-row">
+                <span>Balancing Length (L₁)</span>
+                <span class="reading-val" id="read-l1">50.0 cm</span>
+            </div>
+            <div class="reading-row">
+                <span>Length (L₂) <span style="font-size:0.7em; color:#64748b;">(100 - L₁)</span></span>
+                <span class="reading-val" id="read-l2">50.0 cm</span>
+            </div>
+            
+            <div class="galva-container">
+                <label style="margin-bottom: 12px; color: #cbd5e1; font-weight: 600; letter-spacing: 1px;">GALVANOMETER</label>
+                <div class="galva-scale" id="galva-scale-ui">
+                    <div class="galva-ticks"></div>
+                    <div class="galva-zero">0</div>
+                    <div class="galva-needle" id="ui-needle"></div>
+                    <div class="galva-pin"></div>
+                </div>
+            </div>
+            
+            <!-- Result Overlay -->
+            <div id="result-box">
+                <div style="font-size: 0.85rem; color: #065f46; margin-bottom: 8px; font-weight: bold; text-transform: uppercase;">Final Calculation</div>
+                <div style="font-family: 'Inter', monospace; font-size: 1rem; margin-bottom: 8px; color: #0f172a;">X = R × (L₂ / L₁)</div>
+                <div style="font-family: 'Inter', monospace; font-size: 1rem; margin-bottom: 15px; color: #0f172a;" id="result-formula">X = 10 × (50 / 50)</div>
+                <div style="font-family: 'Orbitron', sans-serif; font-size: 1.8rem; font-weight: bold; color: var(--success); text-shadow: 0 2px 10px rgba(16, 185, 129, 0.4);" id="result-final">X = 10.0 Ω</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Application State ---
+        const state = {
+            R: 10,
+            X: 0, // Generated randomly
+            L1: 50,
+            isCircuitClosed: false,
+            isBalanced: false,
+            step: 1
+        };
+        // Set unknown resistance between 5 and 20 ohms
+        state.X = Math.floor(Math.random() * 15) + 5 + (Math.random() > 0.5 ? 0.5 : 0);
+
+        // --- Scene Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0f172a');
+        // Add subtle fog to blend background
+        scene.fog = new THREE.FogExp2('#0f172a', 0.015);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 10, 12);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.1; // Don't go below ground
+        controls.minDistance = 5;
+        controls.maxDistance = 25;
+        controls.target.set(0, 0, 0);
+
+        // --- Lighting ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(5, 12, 8);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 30;
+        dirLight.shadow.camera.left = -10;
+        dirLight.shadow.camera.right = 10;
+        dirLight.shadow.camera.top = 10;
+        dirLight.shadow.camera.bottom = -10;
+        scene.add(dirLight);
+
+        const pointLight = new THREE.PointLight(0x38bdf8, 0.5, 10);
+        pointLight.position.set(0, 5, 0);
+        scene.add(pointLight);
+
+        // --- Materials ---
+        function createWoodTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#4a2f1d';
+            ctx.fillRect(0, 0, 512, 512);
+            ctx.fillStyle = '#3e2723';
+            for(let i=0; i<150; i++) {
+                ctx.globalAlpha = Math.random() * 0.5;
+                ctx.fillRect(Math.random()*512, Math.random()*512, Math.random()*150+50, Math.random()*3+1);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function createScaleTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2048; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fdfbf7'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 36px Inter';
+            ctx.textAlign = 'center';
+            for (let i = 0; i <= 100; i++) {
+                const x = (i / 100) * (canvas.width - 60) + 30;
+                if (i % 10 === 0) {
+                    ctx.fillRect(x - 2, 0, 4, 45);
+                    ctx.fillText(i.toString(), x, 90);
+                } else if (i % 5 === 0) {
+                    ctx.fillRect(x - 1.5, 0, 3, 30);
+                } else {
+                    ctx.fillRect(x - 1, 0, 2, 15);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        const matWood = new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.9, metalness: 0.1 });
+        const matScale = new THREE.MeshStandardMaterial({ map: createScaleTexture(), roughness: 0.6 });
+        const matBrass = new THREE.MeshStandardMaterial({ color: 0xc5a059, metalness: 0.9, roughness: 0.3 });
+        const matWire = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.7, roughness: 0.4 });
+        const matBlack = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+        const matRed = new THREE.MeshStandardMaterial({ color: 0xcc0000, roughness: 0.5 });
+        const matTerminal = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8, roughness: 0.2 });
+
+        // --- 3D Objects ---
+
+        // Main Board
+        const board = new THREE.Mesh(new THREE.BoxGeometry(13, 0.3, 7), matWood);
+        board.position.y = -0.15;
+        board.receiveShadow = true;
+        scene.add(board);
+
+        // Meter Scale
+        const scaleMesh = new THREE.Mesh(new THREE.BoxGeometry(10.3, 0.02, 0.8), matScale);
+        scaleMesh.position.set(0, 0.01, 0.5);
+        scaleMesh.receiveShadow = true;
+        scene.add(scaleMesh);
+
+        // Bridge Wire (length 10, from x=-5 to x=5)
+        const bridgeWire = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 10, 8), matWire);
+        bridgeWire.rotation.z = Math.PI / 2;
+        bridgeWire.position.set(0, 0.06, 0.5);
+        bridgeWire.castShadow = true;
+        scene.add(bridgeWire);
+
+        // Brass Strips & Terminals
+        const terminalGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.15, 16);
+        function createTerminal(x, z) {
+            const t = new THREE.Mesh(terminalGeo, matTerminal);
+            t.position.set(x, 0.12, z);
+            t.castShadow = true;
+            scene.add(t);
+            return t;
+        }
+
+        // Left L-Strip
+        const leftStripH = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.4), matBrass);
+        leftStripH.position.set(-5, 0.025, 0.5);
+        leftStripH.receiveShadow = true; leftStripH.castShadow = true;
+        scene.add(leftStripH);
+        const leftStripV = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 1.5), matBrass);
+        leftStripV.position.set(-5.55, 0.025, -0.05);
+        leftStripV.receiveShadow = true; leftStripV.castShadow = true;
+        scene.add(leftStripV);
+
+        // Middle Strip
+        const midStrip = new THREE.Mesh(new THREE.BoxGeometry(6, 0.05, 0.4), matBrass);
+        midStrip.position.set(0, 0.025, -0.6);
+        midStrip.receiveShadow = true; midStrip.castShadow = true;
+        scene.add(midStrip);
+
+        // Right L-Strip
+        const rightStripH = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.4), matBrass);
+        rightStripH.position.set(5, 0.025, 0.5);
+        rightStripH.receiveShadow = true; rightStripH.castShadow = true;
+        scene.add(rightStripH);
+        const rightStripV = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 1.5), matBrass);
+        rightStripV.position.set(5.55, 0.025, -0.05);
+        rightStripV.receiveShadow = true; rightStripV.castShadow = true;
+        scene.add(rightStripV);
+
+        // Terminals
+        const tA = createTerminal(-5.55, 0.5);       // Left end A
+        const tLeftGap1 = createTerminal(-5.55, -0.6); // Gap 1 Left
+        const tMidGap1 = createTerminal(-2.8, -0.6);   // Gap 1 Right
+        const tMidGalv = createTerminal(0, -0.6);      // Mid to Galvanometer
+        const tMidGap2 = createTerminal(2.8, -0.6);    // Gap 2 Left
+        const tRightGap1 = createTerminal(5.55, -0.6); // Gap 2 Right
+        const tC = createTerminal(5.55, 0.5);        // Right end C
+
+        // Known Resistance Box (R) at Left Gap
+        const rBox = new THREE.Group();
+        const rBase = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 1.2), matBlack);
+        rBase.position.y = 0.4; rBase.castShadow = true;
+        rBox.add(rBase);
+        for(let i=0; i<4; i++) {
+            for(let j=0; j<2; j++) {
+                const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 16), matBrass);
+                knob.position.set(-0.6 + i*0.4, 0.9, -0.2 + j*0.4);
+                rBox.add(knob);
+            }
+        }
+        rBox.position.set(-4.175, 0, -2.0);
+        scene.add(rBox);
+
+        // Unknown Resistance Coil (X) at Right Gap
+        const xCoil = new THREE.Group();
+        const coilCore = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.0, 16), matBlack);
+        coilCore.rotation.z = Math.PI/2;
+        coilCore.position.y = 0.12; coilCore.castShadow = true;
+        xCoil.add(coilCore);
+        const wrapGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.8, 16, 20);
+        const wrapMat = new THREE.MeshStandardMaterial({color: 0xcd7f32, wireframe: true});
+        const wrap = new THREE.Mesh(wrapGeo, wrapMat);
+        wrap.rotation.z = Math.PI/2;
+        wrap.position.y = 0.12;
+        xCoil.add(wrap);
+        xCoil.position.set(4.175, 0, -2.0);
+        scene.add(xCoil);
+
+        // Battery
+        const battery = new THREE.Group();
+        const batBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.0, 1.5), matBlack);
+        batBody.position.y = 0.5; batBody.castShadow = true;
+        battery.add(batBody);
+        const batPos = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16), matRed);
+        batPos.position.set(0, 1.05, 0.4);
+        battery.add(batPos);
+        const batNeg = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16), matTerminal);
+        batNeg.position.set(0, 1.05, -0.4);
+        battery.add(batNeg);
+        battery.position.set(-3, 0, 2.5);
+        scene.add(battery);
+
+        // Key (Switch)
+        const keyGroup = new THREE.Group();
+        const keyBase = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.8), matBlack);
+        keyBase.position.y = 0.1; keyBase.castShadow = true;
+        keyGroup.add(keyBase);
+        const keyTerm1 = createTerminal(-0.35, 0); keyTerm1.position.set(-0.35, 0.2, 0); keyGroup.add(keyTerm1);
+        const keyTerm2 = createTerminal(0.35, 0);  keyTerm2.position.set(0.35, 0.2, 0); keyGroup.add(keyTerm2);
+        
+        // Key Lever pivot
+        const keyLeverPivot = new THREE.Group();
+        keyLeverPivot.position.set(-0.35, 0.25, 0);
+        const keyLever = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.15), matBrass);
+        keyLever.position.set(0.35, 0, 0); // Offset from pivot
+        keyLever.castShadow = true;
+        keyLeverPivot.add(keyLever);
+        const keyHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 16), matBlack);
+        keyHandle.position.set(0.7, 0.1, 0);
+        keyLeverPivot.add(keyHandle);
+        
+        keyLeverPivot.rotation.z = 0.3; // Initially Open
+        keyGroup.add(keyLeverPivot);
+        
+        keyGroup.position.set(3, 0, 2.5);
+        scene.add(keyGroup);
+
+        // Galvanometer
+        const galvGroup = new THREE.Group();
+        const gBox = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 0.8), new THREE.MeshStandardMaterial({color: 0xe2e8f0, roughness: 0.5}));
+        gBox.position.y = 0.6; gBox.castShadow = true;
+        galvGroup.add(gBox);
+        
+        // Galvanometer Dial Face
+        const gFace = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshBasicMaterial({color: 0xffffff}));
+        gFace.position.set(0, 0.7, 0.41);
+        galvGroup.add(gFace);
+        
+        // Galvanometer Needle (3D)
+        const needlePivot = new THREE.Group();
+        needlePivot.position.set(0, 0.4, 0.42);
+        const gNeedle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.5, 0.01), matRed);
+        gNeedle.position.set(0, 0.25, 0);
+        needlePivot.add(gNeedle);
+        galvGroup.add(needlePivot);
+
+        const gT1 = new THREE.Mesh(terminalGeo, matRed); gT1.position.set(-0.4, 1.25, 0); galvGroup.add(gT1);
+        const gT2 = new THREE.Mesh(terminalGeo, matBlack); gT2.position.set(0.4, 1.25, 0); galvGroup.add(gT2);
+        
+        galvGroup.position.set(0, 0, -2.5);
+        scene.add(galvGroup);
+
+        // Jockey
+        const jockey = new THREE.Group();
+        const jHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16), matBlack);
+        jHandle.position.y = 0.4; jHandle.castShadow = true;
+        jockey.add(jHandle);
+        const jTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 16), matBrass);
+        jTip.position.y = 0.05; jTip.rotation.x = Math.PI; jTip.castShadow = true;
+        jockey.add(jTip);
+        
+        // Highlight ring for jockey to show interaction
+        const jRingGeo = new THREE.TorusGeometry(0.12, 0.015, 8, 24);
+        const jRingMat = new THREE.MeshBasicMaterial({color: 0x38bdf8, transparent: true, opacity: 0.5});
+        const jRing = new THREE.Mesh(jRingGeo, jRingMat);
+        jRing.rotation.x = Math.PI/2;
+        jRing.position.y = 0.02;
+        jRing.visible = false;
+        jockey.add(jRing);
+
+        jockey.position.set(0, 0.06, 0.5); // Initial position at L1 = 50
+        scene.add(jockey);
+
+        // --- Labels ---
+        function makeTextSprite(message, color, size = 32) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = color;
+            ctx.font = `bold ${size}px Inter`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            // Subtle text shadow
+            ctx.shadowColor = 'rgba(0,0,0,0.8)';
+            ctx.shadowBlur = 4;
+            ctx.fillText(message, 256, 64);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            const spriteMat = new THREE.SpriteMaterial({map: tex});
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(2, 0.5, 1);
+            return sprite;
+        }
+        
+        const labelR = makeTextSprite('R (Known)', '#38bdf8', 48);
+        labelR.position.set(-4.175, 1.8, -2.0);
+        scene.add(labelR);
+
+        const labelX = makeTextSprite('X (Unknown)', '#f59e0b', 48);
+        labelX.position.set(4.175, 1.2, -2.0);
+        scene.add(labelX);
+
+        // --- Wires (Static) ---
+        function createCurvedWire(p1, p2, color) {
+            const pMid = new THREE.Vector3((p1.x+p2.x)/2, Math.max(p1.y, p2.y) + 0.6, (p1.z+p2.z)/2);
+            const curve = new THREE.QuadraticBezierCurve3(p1, pMid, p2);
+            const geo = new THREE.TubeGeometry(curve, 20, 0.02, 8, false);
+            const mat = new THREE.MeshStandardMaterial({color: color, roughness: 0.6});
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            scene.add(mesh);
+        }
+
+        // Connect A to Battery +
+        createCurvedWire(new THREE.Vector3(-5.55, 0.15, 0.5), new THREE.Vector3(-3, 1.1, 0.4), 0xcc0000);
+        // Connect Battery - to Key
+        createCurvedWire(new THREE.Vector3(-3, 1.1, -0.4), new THREE.Vector3(2.65, 0.25, 2.5), 0x111111);
+        // Connect Key to C
+        createCurvedWire(new THREE.Vector3(3.35, 0.25, 2.5), new THREE.Vector3(5.55, 0.15, 0.5), 0x111111);
+        // Connect Gap 1 to R Box
+        createCurvedWire(new THREE.Vector3(-5.55, 0.15, -0.6), new THREE.Vector3(-4.6, 0.9, -2.0), 0xcc0000);
+        createCurvedWire(new THREE.Vector3(-2.8, 0.15, -0.6), new THREE.Vector3(-3.8, 0.9, -2.0), 0x111111);
+        // Connect Gap 2 to X Coil
+        createCurvedWire(new THREE.Vector3(2.8, 0.15, -0.6), new THREE.Vector3(3.7, 0.15, -2.0), 0xcc0000);
+        createCurvedWire(new THREE.Vector3(5.55, 0.15, -0.6), new THREE.Vector3(4.6, 0.15, -2.0), 0x111111);
+        // Connect Mid to Galvanometer
+        createCurvedWire(new THREE.Vector3(0, 0.15, -0.6), new THREE.Vector3(-0.4, 1.25, -2.5), 0xcc0000);
+
+        // --- Wire (Dynamic) for Jockey ---
+        const dynamicWireMat = new THREE.LineBasicMaterial({ color: 0x111111, linewidth: 3 });
+        const dynamicWireGeo = new THREE.BufferGeometry();
+        const dynamicWire = new THREE.Line(dynamicWireGeo, dynamicWireMat);
+        scene.add(dynamicWire);
+
+        function updateDynamicWire() {
+            // From Galv T2 to Jockey Handle Top
+            const p1 = new THREE.Vector3(0.4, 1.25, -2.5); // galv T2 absolute pos approx
+            const p3 = new THREE.Vector3(jockey.position.x, jockey.position.y + 0.65, jockey.position.z);
+            const p2 = new THREE.Vector3((p1.x + p3.x)/2, 2.0, (p1.z + p3.z)/2); // curve up
+            
+            const curve = new THREE.QuadraticBezierCurve3(p1, p2, p3);
+            const points = curve.getPoints(20);
+            dynamicWireGeo.setFromPoints(points);
+        }
+
+        // --- Interaction Logic ---
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let isDraggingJockey = false;
+        let isHoveringJockey = false;
+
+        // Invisible plane for dragging across the wire
+        const dragPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(20, 10),
+            new THREE.MeshBasicMaterial({visible: false})
+        );
+        dragPlane.rotation.x = -Math.PI / 2;
+        dragPlane.position.set(0, 0.06, 0.5); // Same as wire height and Z
+        scene.add(dragPlane);
+
+        container.addEventListener('pointermove', (e) => {
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            
+            // Hover logic
+            if(!isDraggingJockey) {
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObject(jHandle);
+                if(intersects.length > 0) {
+                    if(!isHoveringJockey) {
+                        isHoveringJockey = true;
+                        container.classList.add('cursor-drag');
+                        jRing.visible = true;
+                    }
+                } else {
+                    if(isHoveringJockey) {
+                        isHoveringJockey = false;
+                        container.classList.remove('cursor-drag');
+                        jRing.visible = false;
+                    }
+                }
+            }
+
+            // Drag logic
+            if (isDraggingJockey) {
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObject(dragPlane);
+                if (intersects.length > 0) {
+                    let newX = intersects[0].point.x;
+                    // Clamp to scale (-4.95 to 4.95 to avoid edge glitches, corresponding to 0.5 to 99.5 cm)
+                    newX = Math.max(-4.95, Math.min(4.95, newX));
+                    jockey.position.x = newX;
+                    
+                    // Update state L1
+                    state.L1 = ((newX + 5) / 10) * 100;
+                    updateUIDisplay();
+                }
+            }
+        });
+
+        container.addEventListener('pointerdown', (e) => {
+            if (isHoveringJockey) {
+                isDraggingJockey = true;
+                controls.enabled = false;
+                container.classList.add('cursor-dragging');
+                jRing.material.color.setHex(0xf59e0b); // Change color on grab
+            }
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (isDraggingJockey) {
+                isDraggingJockey = false;
+                controls.enabled = true;
+                container.classList.remove('cursor-dragging');
+                if(!isHoveringJockey) container.classList.remove('cursor-drag');
+                jRing.material.color.setHex(0x38bdf8);
+            }
+        });
+
+        // --- Physics Engine ---
+        let needleVelocity = 0;
+        let currentAngle = 0;
+
+        function updatePhysics() {
+            let targetAngle = 0;
+            
+            if (state.isCircuitClosed) {
+                // Potential at jockey point on uniform wire: V_wire = 1.0 - (L1/100)
+                // Potential at top junction between R and X: V_top = 1.0 - R/(R+X)
+                // Assuming Battery + is left (1V) and - is right (0V)
+                // Deflection is proportional to potential difference
+                const vWire = 1.0 - (state.L1 / 100); 
+                const vTop = 1.0 - (state.R / (state.R + state.X)); 
+                const D = vTop - vWire; 
+                
+                // Map difference to angle (0.8 rad is max deflection approx 45deg)
+                targetAngle = D * 2.5; 
+                targetAngle = Math.max(-0.8, Math.min(0.8, targetAngle));
+                
+                // Add jitter
+                if(Math.abs(D) < 0.005) {
+                    targetAngle += (Math.random() - 0.5) * 0.005; // tiny jitter near null
+                } else {
+                    targetAngle += (Math.random() - 0.5) * 0.02; // more jitter when off balance
+                }
+            }
+            
+            // Spring physics
+            const springForce = (targetAngle - currentAngle) * 0.15;
+            needleVelocity += springForce;
+            needleVelocity *= 0.85; // damping
+            currentAngle += needleVelocity;
+            
+            // Update 3D Needle
+            needlePivot.rotation.z = currentAngle;
+            
+            // Update 2D UI Needle
+            const uiNeedle = document.getElementById('ui-needle');
+            if(uiNeedle) {
+                const deg = (currentAngle / 0.8) * 45; // Map rad to CSS deg
+                uiNeedle.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+            }
+
+            checkBalance();
+        }
+
+        // --- Game Logic ---
+        function checkBalance() {
+            if (!state.isCircuitClosed) {
+                setBalancedState(false);
+                return;
+            }
+            
+            const vWire = 1.0 - (state.L1 / 100); 
+            const vTop = 1.0 - (state.R / (state.R + state.X)); 
+            const D = vTop - vWire; 
+            
+            // Tolerance for balance
+            if (Math.abs(D) < 0.005) {
+                if (!state.isBalanced) {
+                    setBalancedState(true);
+                }
+            } else {
+                if (state.isBalanced) {
+                    setBalancedState(false);
+                }
+            }
+        }
+
+        function setBalancedState(balanced) {
+            state.isBalanced = balanced;
+            const btnCalc = document.getElementById('btn-calculate');
+            const uiGalv = document.getElementById('galva-scale-ui');
+            
+            if (balanced) {
+                btnCalc.disabled = false;
+                uiGalv.classList.add('balanced');
+                if(state.step < 4) updateSteps(4);
+                showToast("Null Point Achieved! Galvanometer reading is zero.");
+                // Change 3D needle color
+                gNeedle.material.color.setHex(0x10b981);
+                gNeedle.material.emissive.setHex(0x10b981);
+                gNeedle.material.emissiveIntensity = 0.5;
+            } else {
+                btnCalc.disabled = true;
+                uiGalv.classList.remove('balanced');
+                gNeedle.material.color.setHex(0xcc0000);
+                gNeedle.material.emissiveIntensity = 0;
+                document.getElementById('result-box').style.display = 'none';
+            }
+        }
+
+        function updateUIDisplay() {
+            document.getElementById('read-r').innerText = state.R.toFixed(1) + ' Ω';
+            document.getElementById('read-l1').innerText = state.L1.toFixed(1) + ' cm';
+            document.getElementById('read-l2').innerText = (100 - state.L1).toFixed(1) + ' cm';
+        }
+
+        // Global functions for UI buttons
+        window.toggleKey = function() {
+            state.isCircuitClosed = !state.isCircuitClosed;
+            const btn = document.getElementById('btn-key');
+            if(state.isCircuitClosed) {
+                btn.innerText = "Open Circuit Key";
+                btn.style.background = "var(--danger)";
+                btn.style.color = "white";
+                // Animate key lever down
+                keyLeverPivot.rotation.z = 0;
+                if(state.step === 1) updateSteps(2);
+                showToast("Circuit closed. Current flowing.");
+            } else {
+                btn.innerText = "Close Circuit Key";
+                btn.style.background = "var(--primary)";
+                btn.style.color = "#0f172a";
+                // Animate key lever up
+                keyLeverPivot.rotation.z = 0.3;
+                showToast("Circuit opened.");
+            }
+            // Agitate needle
+            needleVelocity += (Math.random() - 0.5) * 0.2;
+        };
+
+        window.updateR = function(val) {
+            state.R = parseFloat(val);
+            document.getElementById('r-display-label').innerText = state.R + " Ω";
+            updateUIDisplay();
+            if (state.step === 2) updateSteps(3);
+            
+            // Agitate needle slightly on resistance change
+            if(state.isCircuitClosed) needleVelocity += (Math.random() - 0.5) * 0.1;
+        };
+
+        window.calculateResult = function() {
+            if(!state.isBalanced) return;
+            
+            const l2 = 100 - state.L1;
+            const calcX = state.R * (l2 / state.L1);
+            
+            const resBox = document.getElementById('result-box');
+            resBox.style.display = 'block';
+            
+            document.getElementById('result-formula').innerText = `X = ${state.R.toFixed(1)} × (${l2.toFixed(1)} / ${state.L1.toFixed(1)})`;
+            document.getElementById('result-final').innerText = `X = ${calcX.toFixed(2)} Ω`;
+            
+            showToast("Experiment Successfully Completed!");
+            
+            // Optional: compare with actual X internally to log accuracy
+            console.log(`Actual X: ${state.X}, Calculated X: ${calcX}, Error: ${Math.abs(calcX - state.X).toFixed(3)} ohms`);
+        };
+
+        function updateSteps(currentStep) {
+            state.step = currentStep;
+            for(let i=1; i<=4; i++) {
+                const el = document.getElementById('step-'+i);
+                el.className = 'step';
+                if (i < currentStep) el.classList.add('completed');
+                if (i === currentStep) el.classList.add('active');
+            }
+        }
+
+        let toastTimeout;
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            if(isError) toast.classList.add('error');
+            else toast.classList.remove('error');
+            
+            toast.classList.add('show');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            const loader = document.getElementById('loader');
+            loader.style.opacity = '0';
+            setTimeout(() => {
+                loader.style.display = 'none';
+                updateUIDisplay();
+                updateSteps(1);
+                
+                // Show hint
+                setTimeout(() => showToast("Hint: Start by closing the circuit key."), 1000);
+            }, 800);
+        };
+
+        // --- Render Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            updatePhysics();
+            updateDynamicWire();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // --- Resize Handler ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
